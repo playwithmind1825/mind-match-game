@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#17152f">
+<title>Mind Match — Memory Game</title>
+<style>
+:root{--bg:#17152f;--panel:#242144;--accent:#9d8cff;--text:#fff;--muted:#c7c2e5}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#393064 0,#17152f 55%);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:22px 14px 36px}
+main{max-width:520px;margin:auto}
+header{text-align:center;margin:8px 0 20px}
+h1{margin:0;font-size:clamp(2rem,9vw,3rem);letter-spacing:1px}
+h1 span{color:#b7aaff}
+.sub{color:var(--muted);margin:5px 0 0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:18px 0}
+.stat{background:#ffffff12;border:1px solid #ffffff20;border-radius:15px;padding:11px 5px;text-align:center}
+.stat b{display:block;font-size:1.35rem}
+.stat small{color:var(--muted);font-size:.78rem}
+.tools{display:flex;gap:10px;justify-content:center;margin:14px 0 18px}
+button{font:inherit;cursor:pointer}
+.control{border:0;border-radius:999px;padding:10px 18px;background:var(--accent);color:#17152f;font-weight:750}
+.control.secondary{background:#ffffff18;color:white;border:1px solid #ffffff35}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.card{aspect-ratio:1/1;border:1px solid #ffffff2a;border-radius:16px;background:linear-gradient(145deg,#4a427a,#302a59);color:white;font-size:clamp(1.8rem,8vw,2.7rem);display:grid;place-items:center;box-shadow:0 5px 12px #0003;transition:transform .16s,background .16s;user-select:none}
+.card:active{transform:scale(.96)}
+.card.revealed,.card.matched{background:#f4f0ff;color:#28204d;border-color:#c9bcff}
+.card.matched{background:#c8f7df;border-color:#8de0b4}
+.card:disabled{cursor:default}
+.message{min-height:54px;text-align:center;color:#e5dfff;margin:17px 0 4px;font-weight:600}
+footer{text-align:center;color:#a9a3ca;font-size:.78rem;margin-top:22px}
+@media(max-width:360px){.grid{gap:7px}.card{border-radius:12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Mind <span>Match</span> ✨</h1>
+  <p class="sub">Find all 6 matching pairs!</p>
+</header>
+<section class="stats" aria-label="Game statistics">
+  <div class="stat"><b id="moves">0</b><small>Moves</small></div>
+  <div class="stat"><b id="timer">00:00</b><small>Time</small></div>
+  <div class="stat"><b id="pairs">0/6</b><small>Pairs</small></div>
+</section>
+<div class="tools">
+  <button class="control" id="restart">↻ Restart</button>
+  <button class="control secondary" id="sound" aria-pressed="false">♪ Sound: Off</button>
+</div>
+<section class="grid" id="grid" aria-label="Memory cards"></section>
+<div class="message" id="message" aria-live="polite">Tap any two cards to find a matching pair.</div>
+<footer>Mind Match • A little game for your brain</footer>
+</main>
+<script>
+const symbols=["🍓","🐼","🚀","🌈","🐸","⭐"];
+const grid=document.getElementById("grid");
+const movesEl=document.getElementById("moves");
+const timerEl=document.getElementById("timer");
+const pairsEl=document.getElementById("pairs");
+const message=document.getElementById("message");
+let first=null,lock=false,moves=0,pairs=0,seconds=0,tick=null,started=false,soundOn=false;
+let deck=[];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function timeText(n){return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
+function startClock(){if(started)return;started=true;tick=setInterval(()=>{seconds++;timerEl.textContent=timeText(seconds);},1000);}
+function beep(freq=520){if(!soundOn)return;try{const C=window.AudioContext||window.webkitAudioContext;const c=new C();const o=c.createOscillator(),g=c.createGain();o.frequency.value=freq;g.gain.value=.035;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.08);}catch(e){}}
+function render(){
+ grid.innerHTML="";
+ deck.forEach((symbol,index)=>{
+  const btn=document.createElement("button");
+  btn.className="card";btn.type="button";btn.textContent="?";
+  btn.setAttribute("aria-label","Hidden card "+(index+1));
+  btn.addEventListener("click",()=>flip(btn,symbol));
+  grid.appendChild(btn);
+ });
+}
+function reset(){
+ clearInterval(tick);first=null;lock=false;moves=0;pairs=0;seconds=0;started=false;
+ movesEl.textContent="0";timerEl.textContent="00:00";pairsEl.textContent="0/6";
+ message.textContent="Tap any two cards to find a matching pair.";
+ deck=shuffle([...symbols,...symbols]);render();
+}
+function flip(btn,symbol){
+ if(lock||btn.classList.contains("revealed")||btn.classList.contains("matched"))return;
+ startClock();btn.classList.add("revealed");btn.textContent=symbol;btn.setAttribute("aria-label",symbol);beep();
+ if(!first){first={btn,symbol};return;}
+ moves++;movesEl.textContent=moves;
+ if(first.symbol===symbol){
+  first.btn.classList.remove("revealed");first.btn.classList.add("matched");
+  btn.classList.remove("revealed");btn.classList.add("matched");
+  first.btn.disabled=true;btn.disabled=true;first=null;pairs++;pairsEl.textContent=pairs+"/6";
+  message.textContent="Great match! Keep going. ✨";beep(760);
+  if(pairs===6){clearInterval(tick);message.textContent="🎉 You won! "+moves+" moves in "+timeText(seconds)+". Tap Restart to play again.";}
+ }else{
+  const previous=first.btn;first=null;lock=true;message.textContent="Not a match. Try again!";
+  setTimeout(()=>{previous.classList.remove("revealed");previous.textContent="?";previous.setAttribute("aria-label","Hidden card");btn.classList.remove("revealed");btn.textContent="?";btn.setAttribute("aria-label","Hidden card");lock=false;},850);
+ }
+}
+document.getElementById("restart").addEventListener("click",reset);
+document.getElementById("sound").addEventListener("click",e=>{
+ soundOn=!soundOn;e.currentTarget.textContent="♪ Sound: "+(soundOn?"On":"Off");e.currentTarget.setAttribute("aria-pressed",String(soundOn));beep();
+});
+reset();
+</script>
+</body>
+</html>
