@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17152f">
+<title>Mind Match – Memory Game</title>
+<meta name="description" content="Play Mind Match, a free online memory matching game with easy, medium and hard levels. Match pairs and challenge your memory on mobile or desktop.">
+<style>
+:root{--bg:#17152f;--panel:#242144;--accent:#b7a0ff;--text:#fff;--muted:#c9c3e7;--good:#8ee6bd}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#30275b,var(--bg) 58%);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:20px}
+main{max-width:620px;margin:0 auto}
+header{text-align:center;padding:12px 0 18px}
+h1{font-size:clamp(2rem,8vw,3rem);margin:0;color:#fff}
+h1 span{color:var(--accent)}
+.subtitle{color:var(--muted);margin:6px 0 0}
+.panel{background:#ffffff10;border:1px solid #ffffff20;border-radius:22px;padding:18px;box-shadow:0 12px 35px #0003}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0 16px}
+.level-btn,.action{border:0;border-radius:13px;padding:12px 8px;font:inherit;font-weight:700;cursor:pointer}
+.level-btn{background:#ffffff18;color:#fff;border:1px solid #ffffff25}
+.level-btn.active{background:var(--accent);color:#21183f}
+.level-btn:disabled{opacity:.45;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}
+.stat{background:#ffffff12;border-radius:14px;text-align:center;padding:10px 4px}
+.stat b{display:block;font-size:1.45rem}
+.stat small{color:var(--muted)}
+.status{text-align:center;color:var(--muted);min-height:25px;margin:8px 0 14px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.card{aspect-ratio:1;border:1px solid #ffffff30;border-radius:16px;background:linear-gradient(145deg,#6755a6,#40336f);color:#fff;font-size:clamp(1.7rem,7vw,2.5rem);display:grid;place-items:center;cursor:pointer;box-shadow:0 5px 12px #0003;user-select:none}
+.card.hidden{font-size:clamp(1.5rem,6vw,2rem)}
+.card.matched{background:linear-gradient(145deg,#287d68,#1e5d53);border-color:#8ee6bd;cursor:default}
+.card:focus-visible,.action:focus-visible,.level-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.action{background:var(--accent);color:#21183f;min-width:130px}
+.action.secondary{background:#ffffff18;color:#fff;border:1px solid #ffffff30}
+.note{text-align:center;color:var(--muted);font-size:.9rem;margin:16px 4px 0}
+#win{display:none;text-align:center;margin-top:14px;padding:14px;border-radius:15px;background:#8ee6bd20;color:#c9ffe6}
+@media(max-width:380px){body{padding:12px}.grid{gap:7px}.card{border-radius:12px}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Mind <span>Match</span></h1>
+<p class="subtitle">Flip the cards. Find every matching pair!</p>
+</header>
+<section class="panel" aria-label="Memory matching game">
+<div class="levels" aria-label="Choose a level">
+<button class="level-btn active" data-level="easy">Easy</button>
+<button class="level-btn" data-level="medium">Medium</button>
+<button class="level-btn" data-level="hard">Hard</button>
+</div>
+<div class="stats">
+<div class="stat"><b id="moves">0</b><small>Moves</small></div>
+<div class="stat"><b id="time">00:00</b><small>Time</small></div>
+<div class="stat"><b id="pairs">0/4</b><small>Pairs</small></div>
+</div>
+<p class="status" id="status" aria-live="polite">Choose a level and tap any two cards.</p>
+<div class="grid" id="grid"></div>
+<div id="win" role="status"></div>
+<div class="actions">
+<button class="action" id="restart">Restart level</button>
+<button class="action secondary" id="sound" aria-pressed="false">Sound: Off</button>
+</div>
+</section>
+<p class="note">Tip: Remember each card's place. Complete a level to unlock the next one!</p>
+</main>
+<script>
+const levels={
+ easy:{pairs:4,emojis:["🍓","🐼","🚀","🌈"]},
+ medium:{pairs:6,emojis:["🍓","🐼","🚀","🌈","🐸","⭐"]},
+ hard:{pairs:8,emojis:["🍓","🐼","🚀","🌈","🐸","⭐","🦋","🍉"]}
+};
+const grid=document.getElementById("grid"),movesEl=document.getElementById("moves"),timeEl=document.getElementById("time"),pairsEl=document.getElementById("pairs"),statusEl=document.getElementById("status"),winEl=document.getElementById("win");
+const buttons=[...document.querySelectorAll(".level-btn")];
+let level="easy",deck=[],first=null,lock=false,moves=0,matched=0,seconds=0,ticker=null,started=false,soundOn=false;
+let unlocked=localStorage.getItem("mindMatchUnlocked")||"easy";
+const rank={easy:0,medium:1,hard:2};
+function beep(freq=500){if(!soundOn)return;try{const ctx=new (window.AudioContext||window.webkitAudioContext)(),o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=freq;g.gain.value=.04;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.08);o.onended=()=>ctx.close()}catch(e){}}
+function timeText(){return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0")}
+function startClock(){if(ticker)return;ticker=setInterval(()=>{seconds++;timeEl.textContent=timeText()},1000)}
+function stopClock(){clearInterval(ticker);ticker=null}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function updateLevels(){buttons.forEach(b=>{const name=b.dataset.level;b.disabled=rank[name]>rank[unlocked];b.classList.toggle("active",name===level);b.textContent=(rank[name]>rank[unlocked]?"🔒 ":"")+name[0].toUpperCase()+name.slice(1)})}
+function newGame(next=level){
+ level=next;first=null;lock=false;moves=0;matched=0;seconds=0;started=false;stopClock();winEl.style.display="none";movesEl.textContent="0";timeEl.textContent="00:00";pairsEl.textContent=`0/${levels[level].pairs}`;statusEl.textContent=`${level[0].toUpperCase()+level.slice(1)} level: find ${levels[level].pairs} pairs.`;
+ deck=shuffle([...levels[level].emojis,...levels[level].emojis]);grid.innerHTML="";grid.style.gridTemplateColumns=level==="hard"?"repeat(4,minmax(0,1fr))":"repeat(4,minmax(0,1fr))";
+ deck.forEach((emoji,i)=>{const b=document.createElement("button");b.className="card hidden";b.type="button";b.textContent="?";b.setAttribute("aria-label","Hidden card "+(i+1));b.dataset.emoji=emoji;b.addEventListener("click",()=>flip(b));grid.appendChild(b)});
+ updateLevels();
+}
+function flip(card){
+ if(lock||card.classList.contains("matched")||card===first||!card.classList.contains("hidden"))return;
+ if(!started){started=true;startClock()}
+ card.classList.remove("hidden");card.textContent=card.dataset.emoji;card.setAttribute("aria-label",card.dataset.emoji);beep(620);
+ if(!first){first=card;return}
+ moves++;movesEl.textContent=moves;const second=card;
+ if(first.dataset.emoji===second.dataset.emoji){
+  first.classList.add("matched");second.classList.add("matched");first=null;matched++;pairsEl.textContent=`${matched}/${levels[level].pairs}`;beep(820);
+  if(matched===levels[level].pairs)finish();
+ }else{
+  lock=true;statusEl.textContent="Not a match. Try to remember their places!";
+  setTimeout(()=>{[first,second].forEach(c=>{c.classList.add("hidden");c.textContent="?";c.setAttribute("aria-label","Hidden card")});first=null;lock=false;statusEl.textContent="Keep going — you can do it!"},850);
+ }
+}
+function finish(){
+ stopClock();statusEl.textContent="Level completed!";winEl.style.display="block";winEl.textContent=`🎉 Great job! You finished ${level} in ${moves} moves and ${timeText()}.`;
+ const next=level==="easy"?"medium":level==="medium"?"hard":null;
+ if(next&&rank[next]>rank[unlocked]){unlocked=next;localStorage.setItem("mindMatchUnlocked",unlocked);statusEl.textContent=`${next[0].toUpperCase()+next.slice(1)} level unlocked!`;updateLevels()}
+}
+buttons.forEach(b=>b.addEventListener("click",()=>{if(!b.disabled)newGame(b.dataset.level)}));
+document.getElementById("restart").addEventListener("click",()=>newGame(level));
+document.getElementById("sound").addEventListener("click",e=>{soundOn=!soundOn;e.currentTarget.textContent="Sound: "+(soundOn?"On":"Off");e.currentTarget.setAttribute("aria-pressed",String(soundOn));beep()});
+newGame("easy");
+</script>
+</body>
+</html>
